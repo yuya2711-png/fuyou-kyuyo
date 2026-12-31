@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>扶養ライン給与計算</title>
-<meta name="claude:search" content="扶養の範囲内で働くための給与計算アプリ。10日締めの月ごとに勤務の開始・終了・休憩を入力すると、時給から日給と月の合計を計算し、月の上限まであと何円・何時間・何日働けるかを表示します。年間の合計と賞与見込み、有休、時給の変更、バックアップにも対応。シフト・バイト代管理、扶養控除チェッカーのような画面です。">
+<meta name="claude:search" content="扶養の範囲内で働くための給与計算アプリ。10日締めの月ごとに勤務の開始・終了・休憩を入力すると、時給から日給と月の合計を計算し、月の上限まであと何円・何時間・何日働けるかを表示します。月が終わったら明細の実際の支給額を入れると、そちらを優先して計算します。年間の合計と賞与見込み、有休、時給の変更、バックアップにも対応。シフト・バイト代管理、扶養控除チェッカーのような画面です。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -108,6 +108,9 @@ h3{font-size:18px;margin:28px 0 8px}
 textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);padding:8px}
 .note{font-size:13px;color:var(--sub);margin:8px 0 0}
 .msg{font-size:14px;margin:10px 0 0;font-weight:700}
+.act{border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-top:14px}
+.act .fld{color:var(--ink);font-weight:500}
+.tag{font-size:11px;font-weight:700;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:2px}
 
 /* tabs */
 nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -133,13 +136,19 @@ nav button[aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset
   <div class="bar"><i id="h-bar" style="width:0"></i></div>
   <p id="h-msg"></p>
   <dl class="kpis">
-   <div><dt>今期の合計</dt><dd id="h-tot">0</dd></div>
+   <div><dt id="h-tl">今期の合計</dt><dd id="h-tot">0</dd></div>
    <div><dt>あと</dt><dd id="h-hrs">0</dd></div>
    <div><dt id="h-dl">3.75時間勤務なら</dt><dd id="h-days">0</dd></div>
   </dl>
   <p class="meta" id="h-meta"></p>
  </div></header>
- <div class="wrap"><p id="st">読み込み中…</p><div id="days"></div></div>
+ <div class="wrap">
+  <div class="act">
+   <label class="fld">実際の支給額（明細の総支給額・円）<input id="a-pay" type="number" inputmode="numeric" placeholder="月が終わったら入力"></label>
+   <p class="note" id="a-note"></p>
+  </div>
+  <p id="st">読み込み中…</p><div id="days"></div>
+ </div>
 </div>
 
 <section class="v" id="v-year" hidden><div class="wrap">
@@ -260,7 +269,9 @@ function calc(key, rec){
 function pTotal(pk){
   const days = S.periods[pk]?.days || {}; let sum=0, h=0, work=0, leave=0;
   for(const [k,rec] of Object.entries(days)){ const c=calc(k,rec); sum+=c.pay; h+=c.h; if(c.leave) leave++; else if(c.h>0) work++; }
-  return {sum:Math.floor(sum), h, work, leave};
+  const a = S.periods[pk]?.actual, hasA = typeof a==='number' && isFinite(a);
+  // amt: 明細の金額が入っていればそれ、なければ日ごとの計算の合計
+  return {sum:Math.floor(sum), h, work, leave, actual: hasA ? a : null, amt: hasA ? a : Math.floor(sum)};
 }
 
 /* ---------- storage ---------- */
@@ -288,7 +299,7 @@ function fixOld(s){ if(s.leave===6577) s.leave=DEF.leave; if(s.refH===3.5) s.ref
 function applyDoc(id, data){
   if(id==='settings') S.settings = fixOld(Object.assign(clone(DEF), data));
   else if(id==='bonus') S.bonus = clone(data.v||{});
-  else if(id[0]==='p') S.periods[id.slice(1)] = {days:clone(data.days||{})};
+  else if(id[0]==='p'){ const p={days:clone(data.days||{})}; if(typeof data.actual==='number') p.actual=data.actual; S.periods[id.slice(1)]=p; }
 }
 function loadLocal(){
   try{ const raw=localStorage.getItem(LKEY); if(raw){ const o=JSON.parse(raw);
@@ -365,15 +376,21 @@ function lastShift(k){
 function statusOf(total, limit, warn){ return total>limit ? 'over' : total>=limit*warn/100 ? 'warn' : 'ok'; }
 function curWd(){ const k=todayKey(); return rateEntry(k).wd; }
 function updHead(){
-  const st=S.settings, t=pTotal(ui.pk), lim=Number(st.limit)||0, rem=lim-t.sum;
-  const s = statusOf(t.sum, lim, st.warn);
+  const st=S.settings, t=pTotal(ui.pk), lim=Number(st.limit)||0, rem=lim-t.amt;
+  const s = statusOf(t.amt, lim, st.warn);
   if(ui.tab==='month'){ document.body.classList.toggle('warn', s==='warn'); document.body.classList.toggle('over', s==='over'); }
   $('h-lbl').textContent = `${pLabel(ui.pk)}の残り（上限 ${yen(lim)}円）`;
   $('h-rem').innerHTML = `${rem<0?'−':''}${yen(Math.abs(rem))}<small>円</small>`;
-  $('h-bar').style.width = Math.min(100, lim? t.sum/lim*100 : 0)+'%';
+  $('h-bar').style.width = Math.min(100, lim? t.amt/lim*100 : 0)+'%';
   $('h-msg').textContent = s==='over' ? `上限を ${yen(-rem)}円 超えています` : s==='warn' ? `上限の${st.warn}%を超えました。残りに注意してください` : '';
   const wd=curWd(), hl=Math.max(0,rem)/wd, refH=Number(st.refH)||1;
-  $('h-tot').innerHTML = `${yen(t.sum)}<small>円</small>`;
+  $('h-tot').innerHTML = `${yen(t.amt)}<small>円</small>`;
+  $('h-tl').textContent = t.actual!=null ? '今期の合計（明細）' : '今期の合計';
+  if(document.activeElement!==$('a-pay')) $('a-pay').value = t.actual!=null ? t.actual : '';
+  const d = t.actual!=null ? t.actual - t.sum : 0;
+  $('a-note').textContent = t.actual!=null
+    ? `明細の金額で計算しています。日ごとの計算は ${yen(t.sum)}円（差 ${d>=0?'+':'−'}${yen(Math.abs(d))}円）`
+    : `いまは日ごとの計算（${yen(t.sum)}円）を使っています。明細の総支給額を入れると、そちらが優先されます。`;
   $('h-hrs').innerHTML = `${(Math.floor(hl*4)/4).toLocaleString('ja-JP')}<small>時間</small>`;
   $('h-dl').textContent = `${refH}時間勤務なら`;
   $('h-days').innerHTML = `${(Math.floor(hl/refH*10)/10).toLocaleString('ja-JP')}<small>日</small>`;
@@ -383,18 +400,18 @@ function updHead(){
 function yearData(y){
   const months=[]; for(let m=1;m<=12;m++){ const pk=`${y}-${pad(m)}`; months.push({pk, m, ...pTotal(pk)}); }
   const rate=(Number(S.settings.bonusRate)||0)/100;
-  const half=(a,b)=>months.slice(a,b).reduce((s,x)=>s+x.sum,0);
+  const half=(a,b)=>months.slice(a,b).reduce((s,x)=>s+x.amt,0);
   const bon=[1,2].map(h=>{ const base=h===1?half(0,6):half(6,12), est=Math.floor(base*rate), key=`${y}-${h}`, act=S.bonus[key];
     return {h, key, base, est, act, val: act!=null && act!=='' ? Number(act) : est}; });
-  const pay=months.reduce((s,x)=>s+x.sum,0), bsum=bon.reduce((s,x)=>s+x.val,0);
+  const pay=months.reduce((s,x)=>s+x.amt,0), bsum=bon.reduce((s,x)=>s+x.val,0);
   return {months, bon, pay, bsum, total:pay+bsum};
 }
 function renderYear(){
   const y=ui.year, D=yearData(y), st=S.settings, lim=Number(st.annual)||0, mlim=Number(st.limit)||1, curPk=periodOf(new Date());
   $('y-title').textContent = `${y}年`;
   $('y-range').textContent = `${y-1}/12/11 〜 ${y}/12/10（1月分〜12月分）`;
-  $('y-rows').innerHTML = D.months.map(x=>{ const s=statusOf(x.sum,mlim,st.warn);
-    return `<button class="yr${s==='warn'?' w':s==='over'?' o':''}${x.pk===curPk?' cur':''}" data-pk="${x.pk}"><span>${x.m}月分</span><span class="t"><i style="width:${Math.min(100,x.sum/mlim*100)}%"></i></span><span class="yv">${yen(x.sum)}</span></button>`; }).join('');
+  $('y-rows').innerHTML = D.months.map(x=>{ const s=statusOf(x.amt,mlim,st.warn);
+    return `<button class="yr${s==='warn'?' w':s==='over'?' o':''}${x.pk===curPk?' cur':''}" data-pk="${x.pk}"><span>${x.m}月分${x.actual!=null?'<span class="tag">明細</span>':''}</span><span class="t"><i style="width:${Math.min(100,x.amt/mlim*100)}%"></i></span><span class="yv">${yen(x.amt)}</span></button>`; }).join('');
   $('y-bonus').innerHTML = D.bon.map(b=>`<div class="bn">
 <div class="row"><b>${b.h===1?'上期（6月支給）':'下期（12月支給）'}</b><span class="sub" style="margin:0">${b.h===1?'1〜6月分':'7〜12月分'}の給与 ${yen(b.base)}円 × ${esc(st.bonusRate)}%</span></div>
 <div class="row big" style="margin-top:6px"><span>見込み</span><b>${yen(b.est)}円</b></div>
@@ -462,6 +479,13 @@ $('days').addEventListener('click', e=>{
   if(a==='leave') editDay(k, r=>{ if(r.l) delete r.l; else r.l=true; });
   if(a==='clear') editDay(k, r=>{ for(const x of Object.keys(r)) delete r[x]; });
   if(a==='copy'){ const src=lastShift(k); if(src) editDay(k, r=>{ r.s=src.s; r.e=src.e; if(src.b) r.b=src.b; }); }
+});
+$('a-pay').addEventListener('input', e=>{
+  if(!loaded) return; const v=e.target.value, n=Number(v), pk=ui.pk;
+  if(v!=='' && (!isFinite(n) || n<0)) return;
+  S.periods[pk] = S.periods[pk] || {days:{}};
+  if(v==='') delete S.periods[pk].actual; else S.periods[pk].actual = Math.floor(n);
+  updHead(); save('p'+pk, 700);
 });
 $('p-prev').onclick=()=>{ ui.pk=shiftP(ui.pk,-1); renderMonth(); snap(); };
 $('p-next').onclick=()=>{ ui.pk=shiftP(ui.pk,1); renderMonth(); snap(); };
