@@ -332,7 +332,7 @@ async function boot(){
 }
 
 /* ---------- render ---------- */
-const TOPT = (()=>{ let s='<option value="">--</option>'; for(let m=300;m<=1440;m+=15) s+=`<option value="${fromM(m)}">${fromM(m)}</option>`; return s; })();
+const TOPT = (()=>{ let s='<option value="">--</option>'; for(let m=420;m<=1440;m+=15) s+=`<option value="${fromM(m)}">${fromM(m)}</option>`; return s; })();
 const BOPT = (()=>{ let s='<option value="0">なし</option>'; for(let m=15;m<=120;m+=15) s+=`<option value="${m}">${m}分</option>`; return s; })();
 
 function renderMonth(){
