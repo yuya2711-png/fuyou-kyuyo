@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扶養ライン給与計算</title>
+<meta name="claude:search" content="扶養の範囲内で働くための給与計算アプリ。10日締めの月ごとに勤務の開始・終了・休憩を入力すると、時給から日給と月の合計を計算し、月の上限まであと何円・何時間・何日働けるかを表示します。年間の合計と賞与見込み、有休、時給の変更、バックアップにも対応。シフト・バイト代管理、扶養控除チェッカーのような画面です。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0b0b0b,#f2f2f2);--sub:light-dark(#555,#a8a8a8);
+ --line:light-dark(#e6e6e6,#262626);--soft:light-dark(#f5f5f5,#161616);
+ --mint:#b8f5d0;--amber:#ffd36b;--red:#ff8a80;
+ --field:light-dark(var(--mint),#0b0b0b);--fink:light-dark(#0b0b0b,var(--mint));
+ --sun:light-dark(#c62828,#ff8a80);--sat:light-dark(#1d4ed8,#8ab4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.warn{--field:light-dark(var(--amber),#0b0b0b);--fink:light-dark(#0b0b0b,var(--amber))}
+body.over{--field:light-dark(var(--red),#0b0b0b);--fink:light-dark(#0b0b0b,var(--red))}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.num,.kpis dd,.pay,.h,.yv,.big b{font-family:"Space Grotesk","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #2f7d5b;outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding-inline:16px}
+[hidden]{display:none!important}
+
+/* period bar */
+.pbar{position:sticky;top:0;z-index:5;background:var(--field);color:var(--fink);border-bottom:1px solid color-mix(in srgb,var(--fink) 15%,transparent)}
+.pbar .wrap{display:flex;align-items:center;gap:8px;min-height:56px}
+.pbar .nm{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.pbar .nm b{font-size:19px}
+.pbar .nm span{font-size:13px;opacity:.75}
+.ib{width:44px;height:44px;border:0;border-radius:22px;background:color-mix(in srgb,var(--fink) 10%,transparent);font-size:18px}
+#p-today{width:auto;padding:0 12px;font-size:14px}
+
+/* header */
+header{background:var(--field);color:var(--fink);padding-block:18px 22px}
+.lbl{margin:0;font-size:15px}
+.num{font-size:clamp(46px,14vw,76px);font-weight:700;line-height:1.05;letter-spacing:-.02em;margin:4px 0 10px}
+.num small{font-size:.38em;margin-left:4px;letter-spacing:0}
+.bar{height:10px;border-radius:5px;background:color-mix(in srgb,var(--fink) 14%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--fink);border-radius:5px;transition:width .3s}
+#h-msg,#y-msg{margin:10px 0 0;font-weight:700;font-size:15px;min-height:1px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 0}
+.kpis div{border-top:1px solid color-mix(in srgb,var(--fink) 25%,transparent);padding-top:6px}
+.kpis dt{font-size:13px;opacity:.8}
+.kpis dd{margin:0;font-size:clamp(18px,5vw,24px);font-weight:700;line-height:1.2}
+.kpis dd small{font-size:13px;font-weight:500;font-family:"Noto Sans JP",sans-serif}
+.meta{font-size:13px;margin:12px 0 0;opacity:.8}
+#st{font-size:13px;color:var(--sub);text-align:center;margin:8px 0 0}
+
+/* day list */
+#days{padding-block:8px 24px}
+.day{border-bottom:1px solid var(--line);padding:10px 0}
+.day .top{display:flex;align-items:center;gap:8px;min-height:44px}
+.dt{width:64px;flex:none;font-weight:700;font-size:17px}
+.dt .w{font-size:13px;font-weight:500;margin-left:3px}
+.sun .dt{color:var(--sun)}.sat .dt{color:var(--sat)}
+.today .dt::after{content:"今日";display:block;font-size:11px;font-weight:700;color:var(--sub);line-height:1}
+.res{flex:1;display:flex;align-items:baseline;justify-content:flex-end;gap:8px;white-space:nowrap}
+.h{color:var(--sub);font-size:14px}
+.pay{font-size:18px;font-weight:700}
+.empty .pay{color:var(--sub);font-weight:500}
+.cp{border:1px dashed var(--line);background:none;border-radius:8px;padding:0 10px;height:36px;font-size:14px;color:var(--sub)}
+.lv,.clr{flex:none;height:40px;border-radius:20px;border:1px solid var(--line);background:var(--bg);font-size:14px}
+.lv{padding:0 12px}
+.lv[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.clr{width:40px;font-size:18px;color:var(--sub)}
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:2px}
+.ctl select,.ctl input,.fld input{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:0 6px;font-size:16px;width:100%}
+.ctl input.ov{border-color:var(--ink);font-weight:700}
+.leave .ctl{display:none}
+.leave .pay{color:var(--ink)}
+.dis{opacity:.5;pointer-events:none}
+
+/* views */
+section.v{padding-block:20px 32px}
+h2{font-size:clamp(26px,7vw,36px);line-height:1.05;margin:0 0 4px}
+h3{font-size:18px;margin:28px 0 8px}
+.sub{color:var(--sub);font-size:14px;margin:0 0 12px}
+.yhead{display:flex;align-items:center;gap:12px}
+.yhead h2{flex:1;text-align:center;margin:0}
+.ybox{background:var(--field);color:var(--fink);border-radius:16px;padding:18px;margin-top:14px}
+.ybox .num{font-size:clamp(40px,12vw,64px)}
+.yr{display:grid;grid-template-columns:64px minmax(0,1fr) 96px;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line);background:none;border-inline:0;border-top:0;width:100%;text-align:left;padding:0}
+.yr .t{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.yr .t i{display:block;height:100%;background:var(--ink);border-radius:6px}
+.yr.w .t i{background:#d79a00}.yr.o .t i{background:#d93025}
+.yv{text-align:right;font-weight:700}
+.yr.cur{font-weight:700}
+.bn{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+.bn .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.bn .big b{font-size:24px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--sub);margin-top:10px}
+.fld input{background:var(--soft);color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.rt{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center;border-bottom:1px solid var(--line);min-height:48px;font-size:15px}
+.rt.hd{font-size:13px;color:var(--sub);min-height:32px}
+.rt input{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:0 6px;font-size:16px;width:100%}
+.btn{height:44px;border-radius:22px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:0 18px;font-weight:700}
+.btn.o{background:none;color:var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);padding:8px}
+.note{font-size:13px;color:var(--sub);margin:8px 0 0}
+.msg{font-size:14px;margin:10px 0 0;font-weight:700}
+
+/* tabs */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+nav button{height:60px;border:0;background:none;font-size:15px;color:var(--sub);font-weight:500}
+nav button[aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px 0 var(--ink)}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+@media (max-width:340px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{gap:8px}}
+</style>
+</head>
+<body>
+
+<div id="v-month">
+ <div class="pbar"><div class="wrap">
+  <button class="ib" id="p-prev" aria-label="前の月">◀</button>
+  <div class="nm"><b id="p-name">1月分</b><span id="p-range"></span></div>
+  <button class="ib" id="p-today" hidden>今月</button>
+  <button class="ib" id="p-next" aria-label="次の月">▶</button>
+ </div></div>
+ <header><div class="wrap">
+  <p class="lbl" id="h-lbl">今期の残り</p>
+  <div class="num" id="h-rem">0<small>円</small></div>
+  <div class="bar"><i id="h-bar" style="width:0"></i></div>
+  <p id="h-msg"></p>
+  <dl class="kpis">
+   <div><dt>今期の合計</dt><dd id="h-tot">0</dd></div>
+   <div><dt>あと</dt><dd id="h-hrs">0</dd></div>
+   <div><dt id="h-dl">3.5時間勤務なら</dt><dd id="h-days">0</dd></div>
+  </dl>
+  <p class="meta" id="h-meta"></p>
+ </div></header>
+ <div class="wrap"><p id="st">読み込み中…</p><div id="days"></div></div>
+</div>
+
+<section class="v" id="v-year" hidden><div class="wrap">
+ <div class="yhead">
+  <button class="ib" id="y-prev" aria-label="前の年">◀</button>
+  <h2 id="y-title">2027年</h2>
+  <button class="ib" id="y-next" aria-label="次の年">▶</button>
+ </div>
+ <p class="sub" id="y-range" style="text-align:center;margin-top:6px"></p>
+ <div class="ybox">
+  <p class="lbl" id="y-lbl">年間の残り</p>
+  <div class="num" id="y-rem">0<small>円</small></div>
+  <div class="bar"><i id="y-bar" style="width:0"></i></div>
+  <p id="y-msg"></p>
+  <dl class="kpis">
+   <div><dt>給与の合計</dt><dd id="y-pay">0</dd></div>
+   <div><dt>賞与</dt><dd id="y-bon">0</dd></div>
+   <div><dt>年間の合計</dt><dd id="y-tot">0</dd></div>
+  </dl>
+ </div>
+ <h3>月ごとの給与</h3>
+ <p class="sub">バーは月の上限に対する割合です。押すとその月を開きます。</p>
+ <div id="y-rows"></div>
+ <h3>賞与（年2回）</h3>
+ <p class="sub">見込み額は対象の給与合計 × 賞与の率で出しています。支給されたら実際の金額を入れてください。賞与は年間の上限だけで判定します。</p>
+ <div id="y-bonus"></div>
+</div></section>
+
+<section class="v" id="v-set" hidden><div class="wrap">
+ <h2>設定</h2>
+ <p class="sub">変更はすぐに保存されます。</p>
+ <h3>上限と警告</h3>
+ <div class="grid2">
+  <label class="fld">月の上限（円）<input id="s-limit" type="number" inputmode="numeric"></label>
+  <label class="fld">年間の上限（円）<input id="s-annual" type="number" inputmode="numeric"></label>
+  <label class="fld">警告を出す割合（%）<input id="s-warn" type="number" inputmode="numeric"></label>
+  <label class="fld">「あと◯日」の1日の時間<input id="s-refH" type="number" inputmode="decimal" step="0.25"></label>
+ </div>
+ <h3>有休と賞与</h3>
+ <div class="grid2">
+  <label class="fld">有休1日の金額（円）<input id="s-leave" type="number" inputmode="numeric"></label>
+  <label class="fld">賞与の率（%）<input id="s-bonusRate" type="number" inputmode="decimal" step="0.001"></label>
+ </div>
+ <h3>時給</h3>
+ <p class="sub">時給が変わったら、変わる日を入れて追加してください。それより前の日の計算は変わりません。各日の時給欄で、その日だけ変えることもできます。</p>
+ <div class="rt hd"><span>適用開始日</span><span>月〜土</span><span>日曜</span><span></span></div>
+ <div id="rates"></div>
+ <div class="rt">
+  <input id="r-from" type="date" aria-label="適用開始日">
+  <input id="r-wd" type="number" inputmode="numeric" placeholder="月〜土" aria-label="月〜土の時給">
+  <input id="r-sun" type="number" inputmode="numeric" placeholder="日曜" aria-label="日曜の時給">
+  <button class="ib" id="r-add" aria-label="時給を追加">＋</button>
+ </div>
+ <p class="msg" id="r-msg"></p>
+ <h3>バックアップ</h3>
+ <p class="sub">全部のデータを1つのファイル（JSON）にして保存します。機種変更のときは、新しい端末で「ファイルから読み込む」を使ってください。</p>
+ <div class="acts">
+  <button class="btn" id="b-exp">ファイルに書き出す</button>
+  <button class="btn o" id="b-copy">テキストでコピー</button>
+  <label class="btn o" style="display:inline-flex;align-items:center" for="b-file">ファイルから読み込む</label>
+  <input id="b-file" type="file" accept=".json,application/json" hidden>
+ </div>
+ <textarea id="b-text" hidden readonly aria-label="バックアップのテキスト"></textarea>
+ <div id="b-confirm" hidden>
+  <p class="msg">読み込んだデータで今のデータを上書きします。よろしいですか？</p>
+  <div class="acts"><button class="btn" id="b-ok">上書きする</button><button class="btn o" id="b-ng">やめる</button></div>
+ </div>
+ <p class="msg" id="b-msg"></p>
+ <p class="note" id="s-store"></p>
+</div></section>
+
+<nav><div class="wrap" role="tablist">
+ <button id="t-month" role="tab" aria-selected="true">月の入力</button>
+ <button id="t-year" role="tab" aria-selected="false">年間</button>
+ <button id="t-set" role="tab" aria-selected="false">設定</button>
+</div></nav>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const WD = ['日','月','火','水','木','金','土'];
+const DEF = {limit:108000, annual:1300000, warn:90, leave:6577, bonusRate:1.176, refH:3.5,
+  rates:[{from:'2000-01-01', wd:1279, sun:1329}]};
+const LKEY = 'fuyou-kyuyo-v1';
+const clone = o => JSON.parse(JSON.stringify(o));
+let S = {settings:clone(DEF), periods:{}, bonus:{}};
+const ui = {tab:'month', pk:null, year:null};
+let mode = 'loading', col = null, loaded = false, dirty = false;
+
+const pad = n => String(n).padStart(2,'0');
+const dkey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const yen = n => Math.floor(n).toLocaleString('ja-JP');
+const yenD = n => n.toLocaleString('ja-JP',{maximumFractionDigits:2});
+const hrs = h => (Math.round(h*100)/100).toLocaleString('ja-JP');
+const toM = t => { const [h,m] = t.split(':').map(Number); return h*60+m; };
+const fromM = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function periodOf(d){ let y=d.getFullYear(), m=d.getMonth()+1; if(d.getDate()>10){ m++; if(m>12){m=1;y++;} } return `${y}-${pad(m)}`; }
+function shiftP(pk,n){ let [y,m]=pk.split('-').map(Number); m+=n; while(m>12){m-=12;y++;} while(m<1){m+=12;y--;} return `${y}-${pad(m)}`; }
+function daysOf(pk){ const [y,m]=pk.split('-').map(Number), out=[], end=new Date(y,m-1,10);
+  for(let d=new Date(y,m-2,11); d<=end; d.setDate(d.getDate()+1)) out.push(new Date(d)); return out; }
+const pLabel = pk => `${Number(pk.split('-')[1])}月分`;
+const todayKey = () => dkey(new Date());
+
+function rateEntry(key){ const rs=[...S.settings.rates].sort((a,b)=>a.from<b.from?-1:1); let r=rs[0];
+  for(const x of rs) if(x.from<=key) r=x; return r; }
+function defRate(key){ const [y,m,d]=key.split('-').map(Number), r=rateEntry(key);
+  return new Date(y,m-1,d).getDay()===0 ? r.sun : r.wd; }
+function calc(key, rec){
+  const rate = rec && rec.r!=null ? rec.r : defRate(key);
+  if(!rec) return {h:0, pay:0, rate, empty:true};
+  if(rec.l) return {h:0, pay:Number(S.settings.leave)||0, rate, leave:true};
+  if(!rec.s || !rec.e) return {h:0, pay:0, rate, empty:true};
+  let dur = toM(rec.e)-toM(rec.s); if(dur<=0) dur+=1440; dur -= (rec.b||0);
+  const h = Math.max(0,dur)/60; return {h, pay:h*rate, rate};
+}
+function pTotal(pk){
+  const days = S.periods[pk]?.days || {}; let sum=0, h=0, work=0, leave=0;
+  for(const [k,rec] of Object.entries(days)){ const c=calc(k,rec); sum+=c.pay; h+=c.h; if(c.leave) leave++; else if(c.h>0) work++; }
+  return {sum:Math.floor(sum), h, work, leave};
+}
+
+/* ---------- storage ---------- */
+const timers={}, busy={}, again={};
+function body(key){ if(key==='settings') return clone(S.settings); if(key==='bonus') return {v:clone(S.bonus)}; return clone(S.periods[key.slice(1)]||{days:{}}); }
+function save(key, delay=400){ clearTimeout(timers[key]); timers[key]=setTimeout(()=>flush(key), delay); }
+async function flush(key){
+  delete timers[key];
+  if(mode==='local'){ try{ localStorage.setItem(LKEY, JSON.stringify(S)); status('このブラウザに保存しました'); }catch(e){ status('保存できませんでした'); } return; }
+  if(mode!=='db') return;
+  if(busy[key]){ again[key]=1; return; }
+  busy[key]=1; status('保存中…');
+  try{ await col.doc(key).set(body(key)); }
+  catch(e){
+    if(e && e.code==='unavailable'){ await new Promise(r=>setTimeout(r,800+Math.random()*800)); try{ await col.doc(key).set(body(key)); }catch(e2){ status('保存できませんでした。通信を確認してください'); } }
+    else if(e && e.code==='quota_exceeded') status('保存できる容量がいっぱいです');
+    else status('保存できませんでした');
+  }
+  finally{ busy[key]=0; if(again[key]){ again[key]=0; flush(key); } else if(!Object.values(busy).some(Boolean)) status('保存済み'); }
+}
+const status = t => { $('st').textContent = t; };
+
+function applyDoc(id, data){
+  if(id==='settings') S.settings = Object.assign(clone(DEF), data);
+  else if(id==='bonus') S.bonus = clone(data.v||{});
+  else if(id[0]==='p') S.periods[id.slice(1)] = {days:clone(data.days||{})};
+}
+function loadLocal(){
+  try{ const raw=localStorage.getItem(LKEY); if(raw){ const o=JSON.parse(raw);
+    S.settings=Object.assign(clone(DEF),o.settings||{}); S.periods=o.periods||{}; S.bonus=o.bonus||{}; } }catch(e){}
+}
+function setReady(msg){ loaded=true; $('days').classList.remove('dis'); status(msg); $('s-store').textContent = mode==='db' ? '保存先：あなた専用の保存領域（ほかの人には見えません）' : '保存先：このブラウザ（消えることがあるので、バックアップをおすすめします）'; refresh(true); }
+
+async function boot(){
+  renderAll(); $('days').classList.add('dis');
+  if(!window.claude || !window.claude.use){ mode='local'; loadLocal(); setReady('このブラウザに保存します'); return; }
+  const timeout = new Promise(r=>setTimeout(()=>r(null),10000));
+  const got = await Promise.race([Promise.all([claude.use('db'), claude.use('user')]), timeout]);
+  const db = got && got[0], user = got && got[1];
+  let uid = null; try{ uid = user ? await user.id() : null; }catch(e){}
+  if(!db || !uid){ mode='local'; loadLocal(); setReady('サーバーにつながらないため、このブラウザに保存します'); return; }
+  col = db.collection('data/users/'+uid); mode='db';
+  let first = true;
+  const t = setTimeout(()=>{ if(first) status('読み込みに時間がかかっています…'); },10000);
+  col.onSnapshot(snap=>{
+    let changed=false;
+    for(const d of snap.docs){
+      if(!d.exists || d.metadata.hasPendingWrites || busy[d.id] || again[d.id] || timers[d.id]) continue;
+      const before = JSON.stringify(body(d.id)); applyDoc(d.id, d.data());
+      if(JSON.stringify(body(d.id))!==before) changed=true;
+    }
+    if(snap.metadata.fromCache){ if(changed) refresh(); return; }
+    if(first){ first=false; clearTimeout(t); setReady('保存済み'); }
+    else if(changed) refresh();
+  }, err=>{ clearTimeout(t); if(first){ status('データを読み込めませんでした。時間をおいて開き直してください'); } else status('同期が止まりました。開き直してください'); });
+}
+
+/* ---------- render ---------- */
+const TOPT = (()=>{ let s='<option value="">--</option>'; for(let m=300;m<=1440;m+=15) s+=`<option value="${fromM(m)}">${fromM(m)}</option>`; return s; })();
+const BOPT = (()=>{ let s='<option value="0">なし</option>'; for(let m=15;m<=120;m+=15) s+=`<option value="${m}">${m}分</option>`; return s; })();
+
+function renderMonth(){
+  const pk=ui.pk, days=daysOf(pk), tk=todayKey();
+  $('p-name').textContent = pLabel(pk);
+  const a=days[0], b=days[days.length-1];
+  $('p-range').textContent = `${a.getMonth()+1}/${a.getDate()} 〜 ${b.getMonth()+1}/${b.getDate()}`;
+  $('p-today').hidden = pk===periodOf(new Date());
+  $('days').innerHTML = days.map(d=>{ const k=dkey(d), w=d.getDay();
+    return `<div class="day${w===0?' sun':w===6?' sat':''}${k===tk?' today':''}" data-k="${k}" id="d-${k}">
+<div class="top"><span class="dt">${d.getMonth()+1}/${d.getDate()}<span class="w">${WD[w]}</span></span>
+<span class="res"><button class="cp" data-a="copy" hidden>前回と同じ</button><span class="h"></span><span class="pay"></span></span>
+<button class="lv" data-a="leave" aria-pressed="false">有休</button><button class="clr" data-a="clear" aria-label="${d.getMonth()+1}月${d.getDate()}日をクリア">×</button></div>
+<div class="ctl">
+<label>開始<select id="s-${k}" data-f="s">${TOPT}</select></label>
+<label>終了<select id="e-${k}" data-f="e">${TOPT}</select></label>
+<label>休憩<select id="b-${k}" data-f="b">${BOPT}</select></label>
+<label>時給<input id="r-${k}" data-f="r" type="number" inputmode="numeric"></label>
+</div></div>`; }).join('');
+  days.forEach(d=>updRow(dkey(d)));
+  updHead();
+}
+function rec(k){ const pk=periodOf(new Date(...k.split('-').map((v,i)=>i===1?v-1:+v))); return S.periods[pk]?.days?.[k]; }
+function updRow(k){
+  const el=$('d-'+k); if(!el) return;
+  const r=rec(k), c=calc(k,r);
+  el.classList.toggle('leave', !!c.leave); el.classList.toggle('empty', !!c.empty);
+  el.querySelector('.lv').setAttribute('aria-pressed', String(!!c.leave));
+  el.querySelector('.h').textContent = c.leave ? '有休' : c.empty ? '' : `${hrs(c.h)}h`;
+  el.querySelector('.pay').textContent = c.empty ? '' : `${yenD(c.pay)}円`;
+  el.querySelector('.cp').hidden = !c.empty || !lastShift(k);
+  const set=(id,v)=>{ const x=$(id); if(document.activeElement!==x) x.value=v; };
+  set('s-'+k, r?.s||''); set('e-'+k, r?.e||''); set('b-'+k, String(r?.b||0));
+  set('r-'+k, String(c.rate)); $('r-'+k).classList.toggle('ov', r?.r!=null && r.r!==defRate(k));
+}
+function lastShift(k){
+  let best=null;
+  for(const p of Object.values(S.periods)) for(const [dk,r] of Object.entries(p.days||{})) if(dk<k && r.s && r.e && !r.l && (!best || dk>best[0])) best=[dk,r];
+  return best && best[1];
+}
+function statusOf(total, limit, warn){ return total>limit ? 'over' : total>=limit*warn/100 ? 'warn' : 'ok'; }
+function curWd(){ const k=todayKey(); return rateEntry(k).wd; }
+function updHead(){
+  const st=S.settings, t=pTotal(ui.pk), lim=Number(st.limit)||0, rem=lim-t.sum;
+  const s = statusOf(t.sum, lim, st.warn);
+  if(ui.tab==='month'){ document.body.classList.toggle('warn', s==='warn'); document.body.classList.toggle('over', s==='over'); }
+  $('h-lbl').textContent = `${pLabel(ui.pk)}の残り（上限 ${yen(lim)}円）`;
+  $('h-rem').innerHTML = `${rem<0?'−':''}${yen(Math.abs(rem))}<small>円</small>`;
+  $('h-bar').style.width = Math.min(100, lim? t.sum/lim*100 : 0)+'%';
+  $('h-msg').textContent = s==='over' ? `上限を ${yen(-rem)}円 超えています` : s==='warn' ? `上限の${st.warn}%を超えました。残りに注意してください` : '';
+  const wd=curWd(), hl=Math.max(0,rem)/wd, refH=Number(st.refH)||1;
+  $('h-tot').innerHTML = `${yen(t.sum)}<small>円</small>`;
+  $('h-hrs').innerHTML = `${(Math.floor(hl*4)/4).toLocaleString('ja-JP')}<small>時間</small>`;
+  $('h-dl').textContent = `${refH}時間勤務なら`;
+  $('h-days').innerHTML = `${(Math.floor(hl/refH*10)/10).toLocaleString('ja-JP')}<small>日</small>`;
+  $('h-meta').textContent = `出勤 ${t.work}日・有休 ${t.leave}日・${hrs(t.h)}時間　／「あと」は月〜土の時給 ${yen(wd)}円で計算`;
+}
+
+function yearData(y){
+  const months=[]; for(let m=1;m<=12;m++){ const pk=`${y}-${pad(m)}`; months.push({pk, m, ...pTotal(pk)}); }
+  const rate=(Number(S.settings.bonusRate)||0)/100;
+  const half=(a,b)=>months.slice(a,b).reduce((s,x)=>s+x.sum,0);
+  const bon=[1,2].map(h=>{ const base=h===1?half(0,6):half(6,12), est=Math.floor(base*rate), key=`${y}-${h}`, act=S.bonus[key];
+    return {h, key, base, est, act, val: act!=null && act!=='' ? Number(act) : est}; });
+  const pay=months.reduce((s,x)=>s+x.sum,0), bsum=bon.reduce((s,x)=>s+x.val,0);
+  return {months, bon, pay, bsum, total:pay+bsum};
+}
+function renderYear(){
+  const y=ui.year, D=yearData(y), st=S.settings, lim=Number(st.annual)||0, mlim=Number(st.limit)||1, curPk=periodOf(new Date());
+  $('y-title').textContent = `${y}年`;
+  $('y-range').textContent = `${y-1}/12/11 〜 ${y}/12/10（1月分〜12月分）`;
+  $('y-rows').innerHTML = D.months.map(x=>{ const s=statusOf(x.sum,mlim,st.warn);
+    return `<button class="yr${s==='warn'?' w':s==='over'?' o':''}${x.pk===curPk?' cur':''}" data-pk="${x.pk}"><span>${x.m}月分</span><span class="t"><i style="width:${Math.min(100,x.sum/mlim*100)}%"></i></span><span class="yv">${yen(x.sum)}</span></button>`; }).join('');
+  $('y-bonus').innerHTML = D.bon.map(b=>`<div class="bn">
+<div class="row"><b>${b.h===1?'上期（6月支給）':'下期（12月支給）'}</b><span class="sub" style="margin:0">${b.h===1?'1〜6月分':'7〜12月分'}の給与 ${yen(b.base)}円 × ${esc(st.bonusRate)}%</span></div>
+<div class="row big" style="margin-top:6px"><span>見込み</span><b>${yen(b.est)}円</b></div>
+<label class="fld">実際の支給額（円）<input id="bn-${b.key}" data-bk="${b.key}" type="number" inputmode="numeric" placeholder="支給されたら入力"></label></div>`).join('');
+  D.bon.forEach(b=>{ $('bn-'+b.key).value = b.act!=null ? b.act : ''; });
+  updYearHead();
+}
+function updYearHead(){
+  const D=yearData(ui.year), st=S.settings, lim=Number(st.annual)||0, rem=lim-D.total, s=statusOf(D.total,lim,st.warn);
+  if(ui.tab==='year'){ document.body.classList.toggle('warn', s==='warn'); document.body.classList.toggle('over', s==='over'); }
+  $('y-lbl').textContent = `年間の残り（上限 ${yen(lim)}円）`;
+  $('y-rem').innerHTML = `${rem<0?'−':''}${yen(Math.abs(rem))}<small>円</small>`;
+  $('y-bar').style.width = Math.min(100, lim? D.total/lim*100 : 0)+'%';
+  $('y-msg').textContent = s==='over' ? `年間の上限を ${yen(-rem)}円 超えています` : s==='warn' ? `年間の上限の${st.warn}%を超えました` : '';
+  $('y-pay').innerHTML = `${yen(D.pay)}<small>円</small>`;
+  $('y-bon').innerHTML = `${yen(D.bsum)}<small>円</small>`;
+  $('y-tot').innerHTML = `${yen(D.total)}<small>円</small>`;
+}
+function renderSet(){
+  const st=S.settings;
+  for(const f of ['limit','annual','warn','refH','leave','bonusRate']){ const x=$('s-'+f); if(document.activeElement!==x) x.value=st[f]; }
+  const rs=[...st.rates].sort((a,b)=>a.from<b.from?-1:1);
+  $('rates').innerHTML = rs.map((r,i)=>`<div class="rt"><span>${r.from==='2000-01-01'?'最初から':esc(r.from.replace(/-/g,'/'))+' から'}</span><span>${yen(r.wd)}円</span><span>${yen(r.sun)}円</span>${rs.length>1?`<button class="ib" data-del="${esc(r.from)}" aria-label="この時給を削除">×</button>`:'<span></span>'}</div>`).join('');
+}
+function renderAll(){ if(ui.tab==='month') renderMonth(); else if(ui.tab==='year') renderYear(); else renderSet(); }
+function refresh(force){
+  const a=document.activeElement;
+  if(!force && a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)){ dirty=true; return; }
+  dirty=false; renderAll();
+}
+document.addEventListener('focusout', ()=>{ if(dirty) setTimeout(()=>refresh(),0); });
+
+function setTab(t){
+  ui.tab=t;
+  $('v-month').hidden = t!=='month'; $('v-year').hidden = t!=='year'; $('v-set').hidden = t!=='set';
+  for(const x of ['month','year','set']) $('t-'+x).setAttribute('aria-selected', String(x===t));
+  document.body.classList.remove('warn','over');
+  renderAll(); scrollTo(0,0); snap();
+}
+
+/* ---------- events ---------- */
+function editDay(k, fn){
+  const pk=periodOf(new Date(...k.split('-').map((v,i)=>i===1?v-1:+v)));
+  S.periods[pk] = S.periods[pk] || {days:{}};
+  const days=S.periods[pk].days, r=Object.assign({}, days[k]||{});
+  fn(r);
+  const blank = !r.l && !r.s && !r.e && !r.b && r.r==null;
+  if(blank) delete days[k]; else days[k]=r;
+  updRow(k); updHead(); save('p'+pk);
+}
+$('days').addEventListener('change', e=>{
+  const f=e.target.dataset.f, k=e.target.closest('.day')?.dataset.k; if(!f||!k||!loaded) return;
+  const v=e.target.value;
+  editDay(k, r=>{
+    if(f==='s'){ r.s=v||undefined; if(v && !r.e){ const add=Math.round((Number(S.settings.refH)||0)*4)*15; r.e=fromM(Math.min(1440,toM(v)+add)); } }
+    if(f==='e') r.e=v||undefined;
+    if(f==='b') r.b=Number(v)||undefined;
+    if(f==='r'){ const n=Number(v); r.r = v==='' || !n || n===defRate(k) ? undefined : n; }
+    for(const x of Object.keys(r)) if(r[x]===undefined) delete r[x];
+  });
+});
+$('days').addEventListener('click', e=>{
+  const b=e.target.closest('[data-a]'), k=e.target.closest('.day')?.dataset.k; if(!b||!k||!loaded) return;
+  const a=b.dataset.a;
+  if(a==='leave') editDay(k, r=>{ if(r.l) delete r.l; else r.l=true; });
+  if(a==='clear') editDay(k, r=>{ for(const x of Object.keys(r)) delete r[x]; });
+  if(a==='copy'){ const src=lastShift(k); if(src) editDay(k, r=>{ r.s=src.s; r.e=src.e; if(src.b) r.b=src.b; }); }
+});
+$('p-prev').onclick=()=>{ ui.pk=shiftP(ui.pk,-1); renderMonth(); snap(); };
+$('p-next').onclick=()=>{ ui.pk=shiftP(ui.pk,1); renderMonth(); snap(); };
+$('p-today').onclick=()=>{ ui.pk=periodOf(new Date()); renderMonth(); snap(); };
+$('y-prev').onclick=()=>{ ui.year--; renderYear(); snap(); };
+$('y-next').onclick=()=>{ ui.year++; renderYear(); snap(); };
+$('y-rows').addEventListener('click', e=>{ const b=e.target.closest('[data-pk]'); if(!b) return; ui.pk=b.dataset.pk; setTab('month'); });
+$('y-bonus').addEventListener('input', e=>{ const k=e.target.dataset.bk; if(!k||!loaded) return;
+  const v=e.target.value; if(v==='') delete S.bonus[k]; else S.bonus[k]=Number(v); updYearHead(); save('bonus',700); });
+for(const f of ['limit','annual','warn','refH','leave','bonusRate']) $('s-'+f).addEventListener('input', e=>{
+  if(!loaded) return; const n=Number(e.target.value); if(e.target.value==='' || !isFinite(n) || n<0) return;
+  S.settings[f]=n; save('settings',700); });
+$('r-add').onclick=()=>{
+  const from=$('r-from').value, wd=Number($('r-wd').value), sun=Number($('r-sun').value);
+  if(!from || !wd || !sun){ $('r-msg').textContent='適用開始日と、月〜土・日曜の時給を入れてください'; return; }
+  const rs=S.settings.rates.filter(r=>r.from!==from); rs.push({from, wd, sun}); S.settings.rates=rs;
+  $('r-from').value=''; $('r-wd').value=''; $('r-sun').value=''; $('r-msg').textContent=`${from.replace(/-/g,'/')} からの時給を追加しました`;
+  renderSet(); save('settings',0);
+};
+$('rates').addEventListener('click', e=>{ const b=e.target.closest('[data-del]'); if(!b||!loaded) return;
+  S.settings.rates=S.settings.rates.filter(r=>r.from!==b.dataset.del); renderSet(); save('settings',0); $('r-msg').textContent='削除しました'; });
+
+/* backup */
+const backup = () => JSON.stringify({app:'fuyou-kyuyo', v:1, exported:todayKey(), settings:S.settings, periods:S.periods, bonus:S.bonus}, null, 1);
+$('b-exp').onclick=async()=>{
+  const fn=`kyuyo-backup-${todayKey()}.json`;
+  if(!window.claude){ try{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([backup()],{type:'application/json'})); a.download=fn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); $('b-msg').textContent='書き出しました'; return; }catch(e){} }
+  try{ const dl = window.claude?.use ? await claude.use('downloads') : null;
+    if(dl){ await dl.save({filename:fn, data:backup()}); $('b-msg').textContent='書き出しました'; return; } }catch(e){}
+  $('b-text').hidden=false; $('b-text').value=backup(); $('b-msg').textContent='ファイルに保存できませんでした。下のテキストをコピーして、メモなどに保存してください';
+};
+$('b-copy').onclick=async()=>{
+  $('b-text').hidden=false; $('b-text').value=backup();
+  try{ await navigator.clipboard.writeText(backup()); $('b-msg').textContent='コピーしました。メモアプリなどに貼り付けて保存してください'; }
+  catch(e){ $('b-text').select(); $('b-msg').textContent='自動でコピーできませんでした。下のテキストを長押ししてコピーしてください'; }
+};
+let incoming=null;
+$('b-file').addEventListener('change', async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ const o=JSON.parse(await f.text()); if(o.app!=='fuyou-kyuyo' || !o.settings || !o.periods) throw 0;
+    incoming=o; $('b-confirm').hidden=false; $('b-msg').textContent=''; }
+  catch(_){ $('b-msg').textContent='このファイルは読み込めません。書き出したバックアップを選んでください'; }
+});
+$('b-ng').onclick=()=>{ incoming=null; $('b-confirm').hidden=true; };
+$('b-ok').onclick=()=>{
+  if(!incoming) return; const o=incoming; incoming=null; $('b-confirm').hidden=true;
+  S.settings=Object.assign(clone(DEF), o.settings); S.periods=o.periods||{}; S.bonus=o.bonus||{};
+  save('settings',0); save('bonus',0); for(const pk of Object.keys(S.periods)) save('p'+pk,0);
+  $('b-msg').textContent='読み込みました'; renderSet();
+};
+
+$('t-month').onclick=()=>setTab('month'); $('t-year').onclick=()=>setTab('year'); $('t-set').onclick=()=>setTab('set');
+
+function snap(){ window.claude?.hot?.snapshot?.(()=>({tab:ui.tab, pk:ui.pk, year:ui.year})); }
+function start(d){
+  d=d||{}; ui.pk = /^\d{4}-\d{2}$/.test(d.pk||'') ? d.pk : periodOf(new Date());
+  ui.year = Number(d.year) || Number(periodOf(new Date()).slice(0,4));
+  if(d.tab && d.tab!=='month'){ ui.tab=d.tab; $('v-month').hidden=true; $('v-'+d.tab).hidden=false;
+    for(const x of ['month','year','set']) $('t-'+x).setAttribute('aria-selected', String(x===d.tab)); }
+  snap(); boot();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
