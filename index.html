@@ -221,7 +221,7 @@ nav button[aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset
 {
 const $ = id => document.getElementById(id);
 const WD = ['日','月','火','水','木','金','土'];
-const DEF = {limit:108000, annual:1300000, warn:90, leave:6577, bonusRate:1.176, refH:3.75,
+const DEF = {limit:108000, annual:1300000, warn:90, leave:3200, bonusRate:1.176, refH:3.75,
   rates:[{from:'2000-01-01', wd:1279, sun:1329}]};
 const LKEY = 'fuyou-kyuyo-v1';
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -283,14 +283,16 @@ async function flush(key){
 }
 const status = t => { $('st').textContent = t; };
 
+// 以前の初期値（有休6,577円・1日3.5時間）のまま保存されている設定を新しい初期値に置き換える
+function fixOld(s){ if(s.leave===6577) s.leave=DEF.leave; if(s.refH===3.5) s.refH=DEF.refH; return s; }
 function applyDoc(id, data){
-  if(id==='settings') S.settings = Object.assign(clone(DEF), data);
+  if(id==='settings') S.settings = fixOld(Object.assign(clone(DEF), data));
   else if(id==='bonus') S.bonus = clone(data.v||{});
   else if(id[0]==='p') S.periods[id.slice(1)] = {days:clone(data.days||{})};
 }
 function loadLocal(){
   try{ const raw=localStorage.getItem(LKEY); if(raw){ const o=JSON.parse(raw);
-    S.settings=Object.assign(clone(DEF),o.settings||{}); S.periods=o.periods||{}; S.bonus=o.bonus||{}; } }catch(e){}
+    S.settings=fixOld(Object.assign(clone(DEF),o.settings||{})); S.periods=o.periods||{}; S.bonus=o.bonus||{}; } }catch(e){}
 }
 function setReady(msg){ loaded=true; $('days').classList.remove('dis'); status(msg); $('s-store').textContent = mode==='db' ? '保存先：あなた専用の保存領域（ほかの人には見えません）' : '保存先：このブラウザ（消えることがあるので、バックアップをおすすめします）'; refresh(true); }
 
