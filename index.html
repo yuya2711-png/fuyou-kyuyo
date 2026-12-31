@@ -135,7 +135,7 @@ nav button[aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset
   <dl class="kpis">
    <div><dt>今期の合計</dt><dd id="h-tot">0</dd></div>
    <div><dt>あと</dt><dd id="h-hrs">0</dd></div>
-   <div><dt id="h-dl">3.5時間勤務なら</dt><dd id="h-days">0</dd></div>
+   <div><dt id="h-dl">3.75時間勤務なら</dt><dd id="h-days">0</dd></div>
   </dl>
   <p class="meta" id="h-meta"></p>
  </div></header>
@@ -221,7 +221,7 @@ nav button[aria-selected=true]{color:var(--ink);font-weight:700;box-shadow:inset
 {
 const $ = id => document.getElementById(id);
 const WD = ['日','月','火','水','木','金','土'];
-const DEF = {limit:108000, annual:1300000, warn:90, leave:6577, bonusRate:1.176, refH:3.5,
+const DEF = {limit:108000, annual:1300000, warn:90, leave:6577, bonusRate:1.176, refH:3.75,
   rates:[{from:'2000-01-01', wd:1279, sun:1329}]};
 const LKEY = 'fuyou-kyuyo-v1';
 const clone = o => JSON.parse(JSON.stringify(o));
